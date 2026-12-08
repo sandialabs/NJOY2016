@@ -9141,7 +9141,10 @@ contains
    real(kr)::ecl,ech,ecn,en,awr2,ast,whi,ep,aa,b,prob
    real(kr)::ai,at,cc1,ee,cc2,eta,sigc,wlab,fact,test
    real(kr)::ef,disc,af,wmin,wmax,wlo,wqp,wqw,zt,zi,wn
-   real(kr)::fle(21),p(21),flt(20)
+   integer,parameter::nldmax=65   ! SNL-patch: was 21 (order-20 Legendre cap -> Gibbs ringing for peaked tabulated MF4)
+   real(kr)::fle(nldmax),p(nldmax),flt(20)
+   integer::isub,nsub
+   real(kr)::asub,bsub,wlo0,whi0
    real(kr),dimension(4),parameter::qp4=(/&
      -.8611363116e0_kr,-.3399810436e0_kr,.3399810436e0_kr,&
     .8611363116e0_kr/)
@@ -9191,7 +9194,7 @@ contains
    real(kr),parameter::ten=10
    save iecl,iech,ecl,ech,ecn,nqp0
 
-   nld=21
+   nld=nldmax
    ngn1=ngn+1
    enext=emax
    idisc=0
@@ -9274,17 +9277,25 @@ contains
      whi.ge.wmax) go to 464
 
    !--integrate between wlo and whi using gaussian quadrature
-   aa=(whi+wlo)/2
-   b=(whi-wlo)/2
+   !--SNL-patch: composite 20-point panels when the polynomial order
+   !--(npo) needs more than the largest single rule can integrate
+   wlo0=wlo
+   whi0=whi
+   nsub=1
+   if (int(npo*(whi0-wlo0)).gt.20) nsub=(int(npo*(whi0-wlo0))+19)/20
+   do il=1,nl
+      flt(il)=0
+   enddo
+   do isub=1,nsub
+   aa=wlo0+(2*isub-1)*(whi0-wlo0)/(2*nsub)
+   b=(whi0-wlo0)/(2*nsub)
    nqp=int(npo*2*b)
    if (nqp.gt.npo) nqp=npo
    if (nqp.le.8) nqp=4
    if (nqp.gt.8.and.nqp.le.12) nqp=8
    if (nqp.gt.12.and.nqp.le.16) nqp=12
    if (nqp.gt.16) nqp=20
-   do il=1,nl
-      flt(il)=0
-   enddo
+   if (nsub.gt.1) nqp=20
    do iqp=1,nqp
       if (nqp.eq.4) then
          wqp=aa+b*qp4(iqp)
@@ -9344,6 +9355,8 @@ contains
       enddo
 
    !--end of quadrature loop
+   enddo
+   !--end of panel loop
    enddo
    do il=1,nl
       ff(il,ng)=ff(il,ng)+flt(il)
